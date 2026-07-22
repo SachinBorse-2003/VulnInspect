@@ -6,6 +6,7 @@ from rich import box
 from utils import validate_target
 from scanner import scan, ScannerError
 from analyzer import analyze_hosts
+from prioritize import prioritize, priority_summary
 
 console = Console()
 
@@ -44,6 +45,33 @@ def print_findings(host):
             )
             console.print(f"    [dim]{v['reference']}[/dim]")    
 
+def print_findings(host, top=8):
+    colours = {"CRITICAL": "bold red", "HIGH": "red",
+               "MEDIUM": "yellow", "LOW": "cyan", "NONE": "green", "UNKNOWN": "white"}
+    for s in host["services"]:
+        vulns = s.get("vulnerabilities", [])
+        if not vulns:
+            continue
+        header = f"{s['service']} {s['product']} {s['version']}".strip()
+        console.print(f"\n[bold]{header}[/bold]  (port {s['port']})")
+
+        # always surface actively-exploited CVEs; fill remaining slots by priority
+        kev_items = [v for v in vulns if v.get("kev")]
+        others = [v for v in vulns if not v.get("kev")]
+        shown = kev_items + others[:max(0, top - len(kev_items))]
+
+        for v in shown:
+            c = colours.get(v["severity"], "white")
+            kev_tag = "  [bold white on red] KEV [/bold white on red]" if v.get("kev") else ""
+            console.print(
+                f"  {v['cve']}  [{c}]{v['severity']}[/{c}]  "
+                f"CVSS {v['cvss']} ({v['cvss_version']})  "
+                f"EPSS {v.get('epss', 0.0) * 100:4.1f}%{kev_tag}"
+            )
+        remaining = len(vulns) - len(shown)
+        if remaining > 0:
+            console.print(f"  [dim]... and {remaining} more lower-priority findings[/dim]")
+
 def main():
     parser = argparse.ArgumentParser(
         prog="vulninspect",
@@ -73,10 +101,19 @@ def main():
         return
 
     hosts = analyze_hosts(hosts)
+    hosts = prioritize(hosts) 
 
     for host in hosts:
         print_host(host)
         print_findings(host)
+
+    ps = priority_summary(hosts)
+    console.print(
+        f"\n[bold]Priority:[/bold] {ps['total']} findings  |  "
+        f"[bold white on red]{ps['kev']} actively exploited (KEV)[/bold white on red]  |  "
+        f"{ps['high_epss']} with EPSS ≥ 50%"
+    )
+    
     console.print("[bold green]Scan complete.[/bold green]")
 
 if __name__ == "__main__":
