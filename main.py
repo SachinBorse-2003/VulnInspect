@@ -7,6 +7,7 @@ from utils import validate_target
 from scanner import scan, ScannerError
 from analyzer import analyze_hosts
 from prioritize import prioritize, priority_summary
+from remediation import remediate_hosts
 
 console = Console()
 
@@ -71,6 +72,13 @@ def print_findings(host, top=8):
         remaining = len(vulns) - len(shown)
         if remaining > 0:
             console.print(f"  [dim]... and {remaining} more lower-priority findings[/dim]")
+        rem = s.get("remediation")
+        if rem:
+            u_colours = {"IMMEDIATE": "bold white on red", "URGENT": "bold red",
+                         "HIGH": "red", "MEDIUM": "yellow", "NONE": "green"}
+            uc = u_colours.get(rem["urgency"], "white")
+            console.print(f"  [{uc}] FIX [{rem['urgency']}] [/{uc}] {rem['primary']}")
+    
 
 def main():
     parser = argparse.ArgumentParser(
@@ -102,18 +110,19 @@ def main():
 
     hosts = analyze_hosts(hosts)
     hosts = prioritize(hosts) 
+    hosts = remediate_hosts(hosts)
 
     for host in hosts:
         print_host(host)
         print_findings(host)
-
+        
     ps = priority_summary(hosts)
     console.print(
         f"\n[bold]Priority:[/bold] {ps['total']} findings  |  "
         f"[bold white on red]{ps['kev']} actively exploited (KEV)[/bold white on red]  |  "
         f"{ps['high_epss']} with EPSS ≥ 50%"
     )
-    
+
     console.print("[bold green]Scan complete.[/bold green]")
 
 if __name__ == "__main__":
