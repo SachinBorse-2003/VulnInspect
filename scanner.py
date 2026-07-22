@@ -12,8 +12,8 @@ def scan(target, ports=None, top_ports=1000):
     port_arg = f"-p {ports}" if ports else f"--top-ports {top_ports}"
 
     nm = nmap.PortScanner()
-    # -sV -> service + version detection   |   -T4 -> faster timing
-    nm.scan(hosts=target, arguments=f"-sV -T4 {port_arg}")
+    # -sV -> version detection | -T4 -> faster | --script vulners -> CVE lookup
+    nm.scan(hosts=target, arguments=f"-sV -T4 --script vulners {port_arg}")
 
     hosts = []
     for host in nm.all_hosts():
@@ -30,7 +30,8 @@ def scan(target, ports=None, top_ports=1000):
                     "service": info.get("name", "") or "unknown",
                     "product": info.get("product", ""),
                     "version": info.get("version", ""),
-                    "cpe": info.get("cpe", ""),   # feeds CVE mapping later
+                    "cpe": info.get("cpe", ""),
+                    "scripts": dict(info.get("script", {})),   # <-- add this
                 })
         hosts.append({
             "ip": host,
